@@ -1,59 +1,109 @@
 #!/usr/bin/env bash
-# PolluxDEX Wallet page watcher (plan v5 launch requirement 1). Runs every 5 minutes on NODE 2 (pg-db), a different
-# server from the one that used to serve the wallet. It fetches https://wallet.polluxdex.com/ exactly as a visitor
+# PolluxDEX Wallet page watcher (plan v5 launch requirement 1). Runs every 5 minutes on NODE 1 (hz) and NODE 2 (pg-db),
+# servers separate from the one that serves the wallet. It fetches https://wallet.polluxdex.com/ exactly as a visitor
 # does and alerts Discord when:
 #   - the page's sha256 is not in the published release list (someone changed the wallet page), or
-#   - its security policy is missing / weakened, or a COOP header appears, or
+#   - any security header differs from that version's own releases/<fingerprint>/release.json (a weakened CSP,
+#     frame-ancestors, X-Frame-Options, Permissions-Policy, ...), or a COOP header appears, or
 #   - it can't be reached 3 times in a row.
 # It also says when things are back to normal. Read-only: it never logs in anywhere and stores only its last status.
 # Open: anyone can run this same script against the public page and the public release list.
 set -uo pipefail
 ENV=${WATCH_ENV:-/etc/polluxdex-wallet-watch.env}
 STATE_DIR=${STATE_DIR:-/var/lib/polluxdex-wallet-watch}
+# The env file is sourced as shell code: keep it root-owned and mode 600.
 [ -r "$ENV" ] && . "$ENV"
 WALLET_URL=${WALLET_URL:-https://wallet.polluxdex.com/}
+# Optional local list. Keep it to the live fingerprint only (it is ADDED to the published list, never subtracted).
 ALLOW_FILE=${ALLOW_FILE:-/etc/polluxdex-wallet-watch.allow}
 ALLOW_URL=${ALLOW_URL:-}
 REMIND_SECS=${REMIND_SECS:-21600}
+# Which server this is, in alerts and on the check page (owner 2026-12-02: one watcher on EACH node, NODE 1 and NODE 2).
+WATCH_LABEL=${WATCH_LABEL:-$(hostname)}
+# Where the public release records live (releases/<first 16>/release.json names each fingerprint's version + headers).
+RELEASES_BASE=${RELEASES_BASE:-https://raw.githubusercontent.com/pollux254/polluxdex-wallet-releases/main/releases}
 mkdir -p "$STATE_DIR"
 exec 9>"$STATE_DIR/lock"; flock -n 9 || exit 0
 
-post() { # $1 = message. The webhook URL is read from the env file and never printed.
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
+post() { # $1 = message. The webhook URL is read from the env file and never printed or put on a command line
+  # (it goes to curl through a config file in the private temp dir, so `ps` can't show it).
   [ -n "${DISCORD_WEBHOOK_URL:-}" ] || { echo "no DISCORD_WEBHOOK_URL set" >&2; return 1; }
-  python3 -I -c 'import json,sys; print(json.dumps({"content": sys.argv[1][:1900], "allowed_mentions": {"parse": []}}))' "$1" \
-    | curl -fsS -m 20 -H 'Content-Type: application/json' --data-binary @- "$DISCORD_WEBHOOK_URL" >/dev/null
+  python3 -I -c 'import json,sys; print(json.dumps({"content": sys.argv[1][:1900], "allowed_mentions": {"parse": []}}))' "$1" > "$work/msg.json"
+  ( umask 077; printf 'url = "%s"\n' "$DISCORD_WEBHOOK_URL" > "$work/curl.cfg" )
+  curl -fsS -m 20 -K "$work/curl.cfg" -H 'Content-Type: application/json' --data-binary @"$work/msg.json" >/dev/null
+  local rc=$?; rm -f "$work/curl.cfg"; return $rc
 }
 
-if [ "${1:-}" = "--test" ]; then post "✅ PolluxDEX wallet watcher installed on $(hostname). Checking $WALLET_URL every 5 minutes." && echo "test alert sent"; exit; fi
+if [ "${1:-}" = "--test" ]; then post "✅ PolluxDEX wallet watcher installed on $WATCH_LABEL ($(hostname)). Checking $WALLET_URL every 5 minutes." && echo "test alert sent"; exit; fi
 
 allowed=$(cat "$ALLOW_FILE" 2>/dev/null; [ -n "$ALLOW_URL" ] && curl -fsS -m 20 "$ALLOW_URL" 2>/dev/null)
 allowed=$(echo "$allowed" | grep -oE '^[0-9a-f]{64}' | sort -u)
 
-body=$(mktemp); trap 'rm -f "$body"' EXIT
-status="ok"; detail=""
-if ! curl -fsS -m 30 -D "$body.h" -o "$body" "$WALLET_URL" 2>/dev/null; then
+# Compares the served headers with the release record. Prints 3 lines: result (match|mismatch|norecord), version, detail.
+CHECK_HEADERS='import json,sys
+sha, rec_path, hdr_path = sys.argv[1:4]
+try:
+    r = json.load(open(rec_path))
+    if r.get("sha256") != sha or not isinstance(r.get("headers"), list) or not r["headers"]: raise ValueError
+    v = str(r.get("version", ""))[:20]
+except Exception:
+    print("norecord"); print(""); print("release record unreadable"); sys.exit()
+got = {}
+for line in open(hdr_path, encoding="latin-1"):
+    line = line.rstrip("\r\n")
+    if ":" in line and not line.startswith("HTTP/"):
+        k, _, val = line.partition(":")
+        got.setdefault(k.strip().lower(), []).append(val.strip())
+bad = []
+for name, want in r["headers"]:
+    have = got.get(name.lower(), [])
+    if have != [want]: bad.append(name if have else name + " (missing)")
+if "cross-origin-opener-policy" in got: bad.append("Cross-Origin-Opener-Policy (appeared)")
+print("mismatch" if bad else "match"); print(v); print(", ".join(bad)[:400])'
+
+status="ok"; detail=""; sha=""; version=""
+if ! curl -fsS -m 30 -D "$work/h" -o "$work/body" "$WALLET_URL" 2>/dev/null; then
   fails=$(( $(cat "$STATE_DIR/fails" 2>/dev/null || echo 0) + 1 )); echo "$fails" > "$STATE_DIR/fails"
-  if [ "$fails" -ge 3 ]; then status="down"; detail="$WALLET_URL could not be reached $fails times in a row."; else rm -f "$body.h"; exit 0; fi
+  if [ "$fails" -ge 3 ]; then status="down"; detail="$WALLET_URL could not be reached $fails times in a row."; else exit 0; fi
 else
   echo 0 > "$STATE_DIR/fails"
-  sha=$(sha256sum "$body" | cut -d' ' -f1)
-  h=$(tr -d '\r' < "$body.h"); rm -f "$body.h"
+  sha=$(sha256sum "$work/body" | cut -d' ' -f1)
   if [ -z "$allowed" ]; then status="bad"; detail="The release list is empty or unreadable, so the page can't be checked."
   elif ! echo "$allowed" | grep -qx "$sha"; then status="bad"; detail="The wallet page is NOT a published release: sha256 $sha. Someone may have changed it. Do not sign anything with the PolluxDEX Wallet until this is explained."
-  elif ! echo "$h" | grep -qi "^content-security-policy:.*connect-src 'none'"; then status="bad"; detail="The wallet page's security policy is missing or weakened (sha256 ${sha:0:16}…)."
-  elif echo "$h" | grep -qi '^cross-origin-opener-policy'; then status="bad"; detail="A COOP header appeared on the wallet page."
-  else detail="sha256 ${sha:0:16}… is a published release."; fi
+  else
+    curl -fsS -m 20 -o "$work/rec" "$RELEASES_BASE/${sha:0:16}/release.json" 2>/dev/null || : > "$work/rec"
+    { read -r res; read -r version; read -r why; } < <(python3 -I -c "$CHECK_HEADERS" "$sha" "$work/rec" "$work/h")
+    if [ "$res" = "mismatch" ]; then
+      status="bad"; detail="The wallet page's security headers differ from release v$version (sha256 ${sha:0:16}…): $why."
+    elif [ "$res" = "norecord" ]; then
+      # GitHub unreadable: fall back to the minimum check (no network for the page, no COOP).
+      h=$(tr -d '\r' < "$work/h")
+      if ! echo "$h" | grep -qi "^content-security-policy:.*connect-src 'none'"; then status="bad"; detail="The wallet page's security policy is missing or weakened (sha256 ${sha:0:16}…)."
+      elif echo "$h" | grep -qi '^cross-origin-opener-policy'; then status="bad"; detail="A COOP header appeared on the wallet page."
+      else detail="sha256 ${sha:0:16}… is a published release (release record unreadable, basic header check only)."; fi
+    else
+      detail="sha256 ${sha:0:16}… is a published release${version:+ (v$version)}; all headers match."
+    fi
+  fi
 fi
 
 prev=$(cat "$STATE_DIR/status" 2>/dev/null || echo "ok")
 last=$(cat "$STATE_DIR/alerted" 2>/dev/null || echo 0)
 now=$(date +%s)
 echo "$status" > "$STATE_DIR/status"
+# What this server saw, for its own site's /wallet-check page (polluxdex.com on NODE 1, polluxscafe.com on NODE 2).
+# Public facts only (no webhook, nothing secret); written whole, then renamed, so a reader never sees half a file.
+python3 -I -c 'import json,sys,time
+print(json.dumps({"label":sys.argv[1],"status":sys.argv[2],"sha256":sys.argv[3],"version":sys.argv[4],"detail":sys.argv[5][:300],"checkedAt":int(time.time()),"url":sys.argv[6]}))' \
+  "$WATCH_LABEL" "$status" "$sha" "$version" "$detail" "$WALLET_URL" > "$STATE_DIR/last.json.tmp" \
+  && chmod 644 "$STATE_DIR/last.json.tmp" && mv -f "$STATE_DIR/last.json.tmp" "$STATE_DIR/last.json"
 if [ "$status" != "ok" ]; then
   if [ "$prev" = "ok" ] || [ $((now - last)) -ge "$REMIND_SECS" ]; then
-    post "🚨 PolluxDEX WALLET PAGE ALERT ($status): $detail" && echo "$now" > "$STATE_DIR/alerted"
+    post "🚨 PolluxDEX WALLET PAGE ALERT from $WATCH_LABEL ($status): $detail" && echo "$now" > "$STATE_DIR/alerted"
   fi
 elif [ "$prev" != "ok" ]; then
-  post "✅ PolluxDEX wallet page back to normal: $detail" && echo 0 > "$STATE_DIR/alerted"
+  post "✅ PolluxDEX wallet page back to normal ($WATCH_LABEL): $detail" && echo 0 > "$STATE_DIR/alerted"
 fi
 echo "$(date -u +%FT%TZ) $status $detail" | cut -c1-300

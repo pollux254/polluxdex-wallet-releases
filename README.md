@@ -8,9 +8,10 @@ This repository lets anyone check that the page being served is a published rele
 
 | Version | Fingerprint (sha256) | Live since |
 |---|---|---|
-| **0.2.10** | `989257796357e63553003aa767a14bb41cab3e7e6745d05fc0f6afaec000a637` | 2026-12-02 |
+| **0.2.22** | `dd9ddd7f5779734573a9be186c1cdb2f67aa5b4688c0e201710779059332c5c0` | 2026-12-06 |
 
-The wallet shows its version at the bottom of its screen ("v0.2.10"). **0.2.9**, **0.2.8** and **0.2.7** are historical/retired (replaced 2026-12-02). Older versions: [RELEASES.md](RELEASES.md).
+The wallet shows its version at the bottom of its screen ("v0.2.22"). **0.2.10 to 0.2.21** are historical/retired
+(replaced 2026-12-06) and no longer in `SHA256SUMS`. Older versions: [RELEASES.md](RELEASES.md).
 
 ## What's in this repository
 - `SHA256SUMS`: the fingerprints of the versions that are **allowed right now** (normally just the newest).
@@ -30,4 +31,16 @@ and tell PolluxDEX. Your MASTER paper can always remove the phone key and take t
 ## Run the watcher yourself
 `watch/polluxdex-wallet-watch` is a small bash script (curl + sha256sum + python3 for the alert). Set
 `ALLOW_URL=https://raw.githubusercontent.com/pollux254/polluxdex-wallet-releases/main/SHA256SUMS` and
-`DISCORD_WEBHOOK_URL=...` (your own) and run it every few minutes.
+`DISCORD_WEBHOOK_URL=...` (your own) and run it every few minutes. Besides the fingerprint, it compares every security
+header the page is served with against that version's `releases/<fingerprint>/release.json` (a weakened CSP,
+`frame-ancestors`, `X-Frame-Options` or Permissions-Policy is an alert). Keep its env file root-owned, mode 600 (it is
+read as shell code). A local allow file is added to the published list, so keep it to the live fingerprint only, or empty.
+
+## Release steps (every version, in this order)
+1. **Allow:** a PR adds the new fingerprint to `SHA256SUMS`, `releases/<first 16>/release.json` and `RELEASES.md`
+   ("allowed, not yet live"). Only the owner merges it, after checking the fingerprint against the build.
+2. **Deploy** the wallet page, and check `curl -s https://wallet.polluxdex.com/ | sha256sum` shows the new fingerprint.
+3. **Retire (don't skip):** a second PR leaves only the new fingerprint in `SHA256SUMS`, marks the old ones
+   "historical/retired" in `RELEASES.md`, updates "Current version" above, and the local allow file on each watcher
+   server is set to the new fingerprint. Every old fingerprint left allowed is a version that could be served again
+   without an alert.
