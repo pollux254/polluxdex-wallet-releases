@@ -1,0 +1,64 @@
+{
+  "name": "PolluxDEX Wallet",
+  "version": "0.2.24",
+  "host": "wallet.polluxdex.com",
+  "file": "wallet.html",
+  "sha256": "7cd02bbf3a3fb989727157500c897c0ad2a5abf8a0dd332a34934cb93f3fbde6",
+  "bytes": 1204343,
+  "dexOrigins": [
+    "https://polluxdex.com",
+    "https://polluxscafe.com",
+    "https://polluxsocial.com"
+  ],
+  "sites": {
+    "https://polluxdex.com": "dex",
+    "https://polluxscafe.com": "cafe",
+    "https://polluxsocial.com": "social"
+  },
+  "cafeFactKeys": [
+    "ED19C7738B8843CB9C8E78E82DABA25E581992A2A5BEAF296323615DB04484F8D9"
+  ],
+  "socialHubs": [
+    "rDJwtPEzcLZ3SsXn6P8te2h28hKJqR22kX"
+  ],
+  "metaCsp": "default-src 'none'; script-src 'sha256-TY8K8VtsrHi7gZAVhceCmKUS16Xp+mipalaz7exfHA8='; style-src 'sha256-HEd4+jU3FO6Q/oQgzKc6tRhxHOaFA2A3BjRu3axzHDc='; img-src 'self'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'",
+  "headerCsp": "default-src 'none'; script-src 'sha256-TY8K8VtsrHi7gZAVhceCmKUS16Xp+mipalaz7exfHA8='; style-src 'sha256-HEd4+jU3FO6Q/oQgzKc6tRhxHOaFA2A3BjRu3axzHDc='; img-src 'self'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'; frame-ancestors 'none'",
+  "headers": [
+    [
+      "Content-Type",
+      "text/html; charset=utf-8"
+    ],
+    [
+      "Content-Security-Policy",
+      "default-src 'none'; script-src 'sha256-TY8K8VtsrHi7gZAVhceCmKUS16Xp+mipalaz7exfHA8='; style-src 'sha256-HEd4+jU3FO6Q/oQgzKc6tRhxHOaFA2A3BjRu3axzHDc='; img-src 'self'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'; require-trusted-types-for 'script'; trusted-types 'none'; frame-ancestors 'none'"
+    ],
+    [
+      "Cache-Control",
+      "no-store, max-age=0"
+    ],
+    [
+      "Referrer-Policy",
+      "no-referrer"
+    ],
+    [
+      "X-Content-Type-Options",
+      "nosniff"
+    ],
+    [
+      "X-Frame-Options",
+      "DENY"
+    ],
+    [
+      "X-Robots-Tag",
+      "noindex, nofollow, noarchive"
+    ],
+    [
+      "Cross-Origin-Resource-Policy",
+      "same-origin"
+    ],
+    [
+      "Permissions-Policy",
+      "publickey-credentials-create=(self), publickey-credentials-get=(self), clipboard-write=(self), clipboard-read=(), camera=(), microphone=(), geolocation=(), display-capture=(), usb=(), serial=(), hid=(), payment=(), interest-cohort=()"
+    ]
+  ]
+}
