@@ -8,10 +8,10 @@ This repository lets anyone check that the page being served is a published rele
 
 | Version | Fingerprint (sha256) | Live since |
 |---|---|---|
-| **0.2.29** | `bb2f8d8a912d17ca45297d7fcf98fb1d29c6cffedc7b30cdee2b04af8d5b0c25` | 2026-12-25 |
+| **0.2.30** | `c3bed16aae0f635c6c51e96f22406edd61534e6f4a794422e32e17069b9e501e` | 2026-12-28 |
 
-The wallet shows its version at the bottom of its screen ("v0.2.29"). 0.2.26 to 0.2.28 are replaced but still
-listed in `SHA256SUMS`; **0.2.10 to 0.2.25** are historical/retired and no longer in it. Older versions: [RELEASES.md](RELEASES.md).
+The wallet shows its version at the bottom of its screen ("v0.2.30"). **0.2.10 to 0.2.29** are historical/retired and
+no longer in `SHA256SUMS`. Older versions: [RELEASES.md](RELEASES.md).
 
 ## What's in this repository
 - `SHA256SUMS`: the fingerprints of the versions that are **allowed right now** (normally just the newest).
